@@ -1,0 +1,88 @@
+.historial {
+  max-width: 60rem;
+  margin-inline: auto;
+}
+
+.encabezado,
+.registro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.encabezado h1 {
+  margin: 0;
+}
+
+.filtro-alertas {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-block: 1rem;
+}
+
+.filtro-alertas select {
+  min-height: 44px;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #d7c4b9;
+  border-radius: 0.4rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.vista-evidencia {
+  width: 10rem;
+  height: auto;
+  aspect-ratio: 8 / 5;
+  object-fit: contain;
+  background: #f1ece6;
+  border-radius: 0.4rem;
+}
+
+.registros {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  margin-block: 1.25rem;
+  list-style: none;
+}
+
+.registro {
+  padding: 1rem;
+  background: white;
+  border: 1px solid #e4dad3;
+  border-radius: 0.75rem;
+}
+
+.registro h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.1rem;
+}
+
+.registro p {
+  margin: 0;
+}
+
+.registro a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  color: #842016;
+  font-weight: 600;
+}
+
+@media (max-width: 580px) {
+  .registro {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .vista-evidencia {
+    width: 100%;
+  }
+}

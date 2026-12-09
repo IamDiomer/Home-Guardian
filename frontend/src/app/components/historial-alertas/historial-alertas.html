@@ -1,0 +1,48 @@
+<section class="historial" aria-labelledby="titulo-historial">
+  <header class="encabezado">
+    <h1 id="titulo-historial">Historial de alertas</h1>
+    <p-button
+      [label]="error ? 'Reintentar' : 'Actualizar'"
+      icon="pi pi-refresh"
+      [disabled]="cargando"
+      (onClick)="cargar()"
+    />
+  </header>
+  <div class="filtro-alertas">
+    <label for="tipo-alerta">Tipo de alerta</label>
+    <select id="tipo-alerta" [(ngModel)]="filtro">
+      <option value="todas">Todas</option>
+      <option value="smoke">Humo</option>
+      <option value="flame">Llama</option>
+    </select>
+  </div>
+  @let visibles = registrosFiltrados;
+  @if (cargando) {
+    <p role="status">Cargando historial…</p>
+  } @else if (error) {
+    <p role="status">No se pudo conectar con el servidor para consultar el historial.</p>
+  } @else if (registros.length === 0) {
+    <p role="status">Todavía no hay alertas registradas.</p>
+  } @else if (visibles.length === 0) {
+    <p role="status">No hay alertas de este tipo.</p>
+  }
+  @if (visibles.length > 0) {
+    <ul class="registros">
+      @for (registro of visibles; track registro.id) {
+        <li class="registro">
+          <img class="vista-evidencia" [src]="urlEvidencia(registro)"
+            [alt]="registro.clase === 'smoke' ? 'Fotograma de la alerta de humo' : 'Fotograma de la alerta de llama'"
+            width="160" height="100" loading="lazy" decoding="async" />
+          <div>
+            <h2>{{ registro.clase === 'smoke' ? 'Humo' : 'Llama' }}</h2>
+            <time [attr.datetime]="registro.fecha">{{ registro.fecha | date:'dd/MM/yyyy HH:mm:ss' }}</time>
+          </div>
+          <p>Confianza máxima <strong>{{ registro.confianza_maxima | number:'1.0-2' }} %</strong></p>
+          <a [href]="urlEvidencia(registro)" target="_blank" rel="noopener noreferrer">
+            <i class="pi pi-image" aria-hidden="true"></i> Ver evidencia
+          </a>
+        </li>
+      }
+    </ul>
+  }
+</section>

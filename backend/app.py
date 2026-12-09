@@ -1,5 +1,5 @@
 
-from flask import Flask, request, jsonify
+from flask import Flask, Response, request, jsonify, url_for
 from flask_cors import CORS
 from ultralytics import YOLO
 import cv2
@@ -7,16 +7,21 @@ import base64
 import binascii
 import numpy as np
 import os
-from datetime import datetime
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timezone
+from uuid import UUID
 
 app = Flask(__name__)
+app.config["ALERTAS_DB"] = os.path.join(app.instance_path, "alertas.sqlite3")
 
 CORS(app, resources={
     r"/*": {
         "origins": [
             "http://localhost:4200",
             "http://127.0.0.1:4200",
-            "https://7rhrqpxn-4200.brs.devtunnels.ms"
+            "https://7rhrqpxn-4200.brs.devtunnels.ms",
+            "https://kvlxg34h-4200.brs.devtunnels.ms"
         ]
     }
 })
@@ -42,7 +47,8 @@ def inicio():
             "/api/estado",
             "/detectar",
             "/detectar_camara",
-            "/guardar_deteccion"
+            "/guardar_deteccion",
+            "/api/alertas"
         ]
     })
 
@@ -186,6 +192,125 @@ def detectar_camara():
         }), 500
 
 
+def decodificar_fotograma(imagen_base64):
+    contenido = base64.b64decode(imagen_base64.split(",", 1)[-1], validate=True)
+    if not contenido:
+        return None
+    return cv2.imdecode(np.frombuffer(contenido, np.uint8), cv2.IMREAD_COLOR)
+
+
+def conectar_alertas():
+    ruta = app.config["ALERTAS_DB"]
+    os.makedirs(os.path.dirname(os.path.abspath(ruta)), exist_ok=True)
+    conexion = sqlite3.connect(ruta)
+    conexion.row_factory = sqlite3.Row
+    return conexion
+
+
+def preparar_alertas(conexion):
+    conexion.execute("""
+        CREATE TABLE IF NOT EXISTS alertas (
+            id TEXT PRIMARY KEY,
+            clase TEXT NOT NULL CHECK (clase IN ('smoke', 'flame')),
+            fecha TEXT NOT NULL,
+            confianza_maxima REAL NOT NULL CHECK (confianza_maxima BETWEEN 0 AND 100),
+            evidencia BLOB NOT NULL
+        )
+    """)
+
+
+def datos_alerta(fila):
+    return {
+        **dict(fila),
+        "url_evidencia": url_for("evidencia_alerta", evento_id=fila["id"])
+    }
+
+
+@app.get("/api/alertas")
+def historial_alertas():
+    with closing(conectar_alertas()) as conexion:
+        preparar_alertas(conexion)
+        filas = conexion.execute("""
+            SELECT id, clase, fecha, confianza_maxima FROM alertas
+            ORDER BY fecha DESC, rowid DESC
+        """)
+        return jsonify([datos_alerta(fila) for fila in filas])
+
+
+@app.put("/api/alertas/<uuid:evento_id>")
+def registrar_alerta(evento_id: UUID):
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return jsonify(error="Se requieren los datos del evento"), 400
+
+    confianza = datos.get("confianza_maxima")
+    if type(confianza) not in (int, float) or not 0 <= confianza <= 100:
+        return jsonify(error="La confianza debe estar entre 0 y 100"), 400
+
+    clase = datos.get("clase")
+    fecha = datos.get("fecha")
+    if clase not in ("smoke", "flame") or not isinstance(fecha, str):
+        return jsonify(error="La clase o la fecha del evento no es válida"), 400
+    try:
+        inicio = datetime.fromisoformat(fecha.replace("Z", "+00:00"))
+        if inicio.utcoffset() is None:
+            raise ValueError("Fecha sin zona horaria")
+        fecha = inicio.astimezone(timezone.utc).isoformat()
+    except (ValueError, OverflowError):
+        return jsonify(error="La fecha debe incluir la zona horaria"), 400
+
+    evidencia = None
+    if "imagen" in datos:
+        try:
+            imagen = decodificar_fotograma(datos["imagen"]) if isinstance(datos["imagen"], str) else None
+        except (ValueError, cv2.error):
+            imagen = None
+        if imagen is None:
+            return jsonify(error="El fotograma anotado no es válido"), 400
+        correcto, jpg = cv2.imencode(".jpg", imagen)
+        if not correcto:
+            return jsonify(error="No se pudo codificar el fotograma"), 500
+        evidencia = jpg.tobytes()
+
+    clave = str(evento_id)
+    with closing(conectar_alertas()) as conexion, conexion:
+        preparar_alertas(conexion)
+        conexion.execute("BEGIN IMMEDIATE")
+        fila = conexion.execute(
+            "SELECT id, clase, fecha, confianza_maxima FROM alertas WHERE id = ?", (clave,)
+        ).fetchone()
+        if fila is None:
+            if evidencia is None:
+                return jsonify(error="Se requiere evidencia para el primer registro"), 400
+            conexion.execute(
+                "INSERT INTO alertas VALUES (?, ?, ?, ?, ?)",
+                (clave, clase, fecha, confianza, evidencia)
+            )
+            return jsonify(datos_alerta(dict(id=clave, clase=clase, fecha=fecha,
+                                             confianza_maxima=confianza))), 201
+        if fila["clase"] != clase or fila["fecha"] != fecha:
+            return jsonify(error="El identificador corresponde a otro evento"), 409
+
+        maxima = max(fila["confianza_maxima"], confianza)
+        if maxima > fila["confianza_maxima"]:
+            conexion.execute(
+                "UPDATE alertas SET confianza_maxima = ? WHERE id = ?", (maxima, clave)
+            )
+        return jsonify(datos_alerta({**dict(fila), "confianza_maxima": maxima}))
+
+
+@app.get("/api/alertas/<uuid:evento_id>/evidencia")
+def evidencia_alerta(evento_id: UUID):
+    with closing(conectar_alertas()) as conexion:
+        preparar_alertas(conexion)
+        fila = conexion.execute(
+            "SELECT evidencia FROM alertas WHERE id = ?", (str(evento_id),)
+        ).fetchone()
+        if fila is None:
+            return jsonify(error="Evidencia no encontrada"), 404
+        return Response(fila["evidencia"], mimetype="image/jpeg")
+
+
 # Guardar manualmente una detección de la cámara
 @app.route("/guardar_deteccion", methods=["POST"])
 def guardar_deteccion():
@@ -198,24 +323,7 @@ def guardar_deteccion():
         }), 400
 
     try:
-        # Aceptar tanto Base64 puro como una data URL
-        if "," in imagen_base64:
-            imagen_base64 = imagen_base64.split(",", 1)[1]
-
-        contenido = base64.b64decode(
-            imagen_base64,
-            validate=True
-        )
-
-        matriz = np.frombuffer(
-            contenido,
-            dtype=np.uint8
-        )
-
-        imagen = cv2.imdecode(
-            matriz,
-            cv2.IMREAD_COLOR
-        )
+        imagen = decodificar_fotograma(imagen_base64)
 
         if imagen is None:
             return jsonify({

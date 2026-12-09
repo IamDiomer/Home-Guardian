@@ -1,4 +1,15 @@
 <p-toast position="top-right" styleClass="hogar-confirmaciones" />
+<div class="alertas-camara" aria-live="assertive" aria-atomic="true">
+  @if (alertasActivas.smoke) {
+    <p class="alerta-camara"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i> Humo detectado</p>
+  }
+  @if (alertasActivas.flame) {
+    <p class="alerta-camara"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i> Llama detectada</p>
+  }
+</div>
+@if (alertasSinRegistrar.size > 0) {
+  <p role="status">No se pudo registrar o actualizar al menos un evento de alerta.</p>
+}
 <div class="pagina pagina-camara">
  <header class="encabezado"><div><h1>Cámara y detecciones</h1></div>
  @if (activo) { <p-tag severity="success" icon="pi pi-circle-fill" value="Cámara en vivo" /> }
@@ -10,7 +21,10 @@
   </div>
   <div class="acciones-camara acciones-superiores">
    <ng-container *ngTemplateOutlet="accionesCamara" />
-   <div class="guardar-escritorio"><ng-container *ngTemplateOutlet="guardarResultado" /></div>
+   <a class="control-sonido enlace-historial" routerLink="/historial-alertas">
+     <i class="pi pi-history" aria-hidden="true"></i> Ver historial
+   </a>
+   <p-button label="Guardar resultado" icon="pi pi-save" [outlined]="true" [loading]="guardando" [disabled]="!imagenResultado || guardando" (onClick)="guardarDeteccion()" />
   </div>
  </section>
  <div class="comparacion-camara">
@@ -30,9 +44,6 @@
    </div>
    @if (imagenResultado) { <div class="resumen-en-vivo"><ng-container *ngTemplateOutlet="detalle; context: { $implicit: resumen }" /></div> }
   </p-card>
- </div>
- <div class="acciones-camara acciones-movil" role="group" aria-label="Acciones de cámara">
-  <ng-container *ngTemplateOutlet="guardarResultado" />
  </div>
  @if (imagenResultado) {
   <p-card class="tarjeta detalle-deteccion-movil">
@@ -104,10 +115,10 @@
 <ng-template #accionesCamara>
  @if (!activo) { <p-button label="Iniciar cámara" icon="pi pi-video" [loading]="iniciando" [disabled]="iniciando" (onClick)="iniciarCamara()" /> }
  @else { <p-button label="Detener cámara" icon="pi pi-stop-circle" severity="danger" (onClick)="detenerCamara()" /> }
-</ng-template>
-
-<ng-template #guardarResultado>
- <p-button label="Guardar resultado" icon="pi pi-save" [outlined]="true" [loading]="guardando" [disabled]="!imagenResultado || guardando" (onClick)="guardarDeteccion()" />
+ <button type="button" class="control-sonido" [attr.aria-pressed]="sonidoSilenciado" (click)="alternarSonido()">
+   <i class="pi" [class.pi-volume-off]="sonidoSilenciado" [class.pi-volume-up]="!sonidoSilenciado" aria-hidden="true"></i>
+   Silenciar sonido
+ </button>
 </ng-template>
 
 <!-- Detalle reutilizable: métricas, clases y lista con confianza -->

@@ -2,11 +2,50 @@
 <header class="barra">
   <a class="marca" routerLink="/inicio"><span class="emblema"><i class="pi pi-home" aria-hidden="true"></i></span><span><strong>HOME GUARDIAN</strong><small>DETECCIÓN DE HUMO Y FUEGO</small></span></a>
   <nav aria-label="Navegación principal">
-    <a routerLink="/inicio" routerLinkActive="activo" ariaCurrentWhenActive="page"><i class="pi pi-home icono-inicio" aria-hidden="true"></i><span>Vista general</span></a>
-    <a routerLink="/camara" routerLinkActive="activo" ariaCurrentWhenActive="page"><i class="pi pi-video" aria-hidden="true"></i><span>Cámara en vivo</span></a>
-    <a routerLink="/imagen" routerLinkActive="activo" ariaCurrentWhenActive="page"><i class="pi pi-image" aria-hidden="true"></i><span>Analizar imagen</span></a>
+    <a routerLink="/inicio" routerLinkActive="activo" ariaCurrentWhenActive="page" aria-label="Vista general"><i class="pi pi-home icono-inicio" aria-hidden="true"></i><span class="etiqueta-completa">Vista general</span><span class="etiqueta-corta">Inicio</span></a>
+    <a routerLink="/camara" routerLinkActive="activo" ariaCurrentWhenActive="page" aria-label="Cámara en vivo"><i class="pi pi-video" aria-hidden="true"></i><span class="etiqueta-completa">Cámara en vivo</span><span class="etiqueta-corta">Cámara</span></a>
+    <a routerLink="/imagen" routerLinkActive="activo" ariaCurrentWhenActive="page" aria-label="Analizar imagen"><i class="pi pi-image" aria-hidden="true"></i><span class="etiqueta-completa">Analizar imagen</span><span class="etiqueta-corta">Imagen</span></a>
+    <a routerLink="/historial-alertas" routerLinkActive="activo" ariaCurrentWhenActive="page" aria-label="Historial de alertas"><i class="pi pi-history" aria-hidden="true"></i><span class="etiqueta-completa">Historial de alertas</span><span class="etiqueta-corta">Historial</span></a>
   </nav>
   <span class="conexion" [class.conectado]="conectado" role="status"><b></b>{{ estado }}</span>
 </header>
-<main id="contenido" class="contenido"><router-outlet /></main>
+<main id="contenido" class="contenido">
+  @if (vistaCamara().montada) {
+    <app-camara #camara
+      [class.camara-en-segundo-plano]="!vistaCamara().visible"
+      [attr.inert]="vistaCamara().visible ? null : ''"
+    />
+    @let humo = camara.alertasActivas.smoke;
+    @let llama = camara.alertasActivas.flame;
+    @let mostrarHumo = humo && humo.id !== alertasCerradas.smoke;
+    @let mostrarLlama = llama && llama.id !== alertasCerradas.flame;
+    @if (mostrarHumo || mostrarLlama) {
+      <aside class="aviso-alerta" aria-label="Alerta de cámara">
+        <div role="alert">
+          @if (mostrarHumo) { <strong>Humo detectado</strong> }
+          @if (mostrarLlama) { <strong>Llama detectada</strong> }
+        </div>
+        <button type="button" (click)="cerrarAviso(humo); cerrarAviso(llama)">Cerrar aviso</button>
+      </aside>
+    }
+    @if (!vistaCamara().visible && camara.activo) {
+      <section class="monitoreo-en-segundo-plano" aria-label="Monitoreo de cámara">
+        <div role="status">
+          @if (camara.alertasActivas.smoke) { <strong>Humo detectado</strong> }
+          @if (camara.alertasActivas.flame) { <strong>Llama detectada</strong> }
+          @if (!camara.alertasActivas.smoke && !camara.alertasActivas.flame) {
+            <span>Cámara monitoreando</span>
+          }
+        </div>
+        <div class="controles-monitoreo">
+          <button type="button" (click)="camara.detenerCamara()">Detener cámara</button>
+          <button type="button" [attr.aria-pressed]="camara.sonidoSilenciado" (click)="camara.alternarSonido()">
+            Silenciar sonido
+          </button>
+        </div>
+      </section>
+    }
+  }
+  <router-outlet />
+</main>
 <footer class="pie"><span>HOME GUARDIAN <span aria-hidden="true"> / </span> Visión para cuidar tu espacio.</span></footer>

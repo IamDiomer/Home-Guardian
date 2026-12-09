@@ -3,15 +3,29 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
+export interface RegistroAlerta {
+  id: string;
+  clase: 'smoke' | 'flame';
+  fecha: string;
+  confianza_maxima: number;
+  url_evidencia: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
 export class DeteccionService {
-  // private apiUrl = 'http://127.0.0.1:5000';
+
+  private readonly apiLocal = 'http://127.0.0.1:5000';
+
+  private readonly tunel1 = 'https://7rhrqpxn-5000.brs.devtunnels.ms';
+
+  private readonly tunel2 = 'https://kvlxg34h-5000.brs.devtunnels.ms';
+
   private apiUrl =
-  ['localhost', '127.0.0.1'].includes(window.location.hostname)
-    ? 'http://127.0.0.1:5000'
-    : 'https://7rhrqpxn-5000.brs.devtunnels.ms';
+    ['localhost', '127.0.0.1'].includes(window.location.hostname)
+      ? this.apiLocal
+      : this.tunel2;
 
   constructor(private http: HttpClient) {}
 
@@ -38,6 +52,16 @@ export class DeteccionService {
 
   comprobarEstado(): Observable<any> {
     return this.http.get(`${this.apiUrl}/api/estado`);
+  }
+
+  registrarAlerta(
+    datos: Omit<RegistroAlerta, 'url_evidencia'> & { imagen?: string }
+  ): Observable<RegistroAlerta> {
+    return this.http.put<RegistroAlerta>(`${this.apiUrl}/api/alertas/${datos.id}`, datos);
+  }
+
+  historialAlertas(): Observable<RegistroAlerta[]> {
+    return this.http.get<RegistroAlerta[]>(`${this.apiUrl}/api/alertas`);
   }
 
   urlImagen(ruta: string): string {

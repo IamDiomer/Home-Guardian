@@ -1,4 +1,8 @@
 @import "primeicons/primeicons.css";
+
+html {
+  scrollbar-gutter: stable;
+}
 *{box-sizing:border-box}html{color-scheme:light;scroll-padding-top:125px}body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#faf9f6;color:#242424;font-size:16px}:focus-visible{outline:3px solid #ba6440;outline-offset:3px}::selection{background:#edc4ab;color:#442919}@media(max-width:1100px){html{scroll-padding-top:195px}}
 :root app-camara .pagina{padding:0;max-width:1240px}
 :root app-camara .encabezado{padding-bottom:22px;border-bottom:1px solid #d8d0c7;margin-bottom:27px}

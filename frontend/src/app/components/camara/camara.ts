@@ -3,11 +3,14 @@ import {
   ElementRef,
   OnDestroy,
   OnInit,
-  ViewChild
+  ViewChild,
+  output
 } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MessageService } from 'primeng/api';
+import { retry, Subscription, timeout } from 'rxjs';
 
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
@@ -56,11 +59,29 @@ type Severidad = 'success' | 'warn' | 'danger';
 
 const CLAVE_HISTORIAL = 'detecciones-guardadas';
 const MAXIMO_HISTORIAL = 30;
+const CLASES_ALERTA = ['smoke', 'flame'] as const;
+type ClaseAlerta = typeof CLASES_ALERTA[number];
+
+export interface InicioAlerta {
+  readonly id: string;
+  readonly clase: ClaseAlerta;
+  readonly fecha: string;
+  readonly confianza: number;
+  readonly fotogramaAnotado: string;
+}
+
+interface GuardadoAlerta {
+  inicio: InicioAlerta;
+  maxima: number;
+  registrada: number | null;
+  enviando: boolean;
+}
 
 @Component({
   selector: 'app-camara',
   standalone: true,
   imports: [
+    RouterLink,
     DecimalPipe,
     NgTemplateOutlet,
     FormsModule,
@@ -90,6 +111,14 @@ export class Camara implements OnInit, OnDestroy {
   imagenResultado = '';
   resumen: Resumen = this.resumir([]);
 
+  readonly alertaIniciada = output<InicioAlerta>();
+  readonly alertasActivas: Record<ClaseAlerta, InicioAlerta | null> = {
+    smoke: null,
+    flame: null
+  };
+  sonidoSilenciado = false;
+  readonly alertasSinRegistrar = new Set<string>();
+
   opcionesCamara: OpcionCamara[] = [];
   camaraSeleccionada: string | null = null;
 
@@ -98,6 +127,12 @@ export class Camara implements OnInit, OnDestroy {
   private flujo?: MediaStream;
   private intervalo?: number;
   private ultimoErrorFotograma = 0;
+  private sesionCamara = 0;
+  private solicitudFotograma?: Subscription;
+  private readonly consecutivos = { smoke: 0, flame: 0 };
+  private audio?: AudioContext;
+  private sirena?: { tono: OscillatorNode; modulador: OscillatorNode };
+  private readonly guardadoActivo: Partial<Record<ClaseAlerta, GuardadoAlerta>> = {};
 
   // Actualiza la lista si se conecta o desconecta una cámara.
   private readonly alCambiarDispositivos = () => {
@@ -132,6 +167,7 @@ export class Camara implements OnInit, OnDestroy {
       this.alCambiarDispositivos
     );
     this.detenerCamara();
+    void this.audio?.close().catch(() => undefined);
   }
 
   /* ---------- Cámaras ---------- */
@@ -181,24 +217,33 @@ export class Camara implements OnInit, OnDestroy {
     }
 
     this.iniciando = true;
+    const sesion = ++this.sesionCamara;
+    this.habilitarAudio();
 
     try {
-      this.flujo = await navigator.mediaDevices.getUserMedia({
+      const flujo = await navigator.mediaDevices.getUserMedia({
         video: this.camaraSeleccionada
           ? { deviceId: { exact: this.camaraSeleccionada } }
           : true,
         audio: false
       });
 
+      if (sesion !== this.sesionCamara) {
+        flujo.getTracks().forEach((pista) => pista.stop());
+        return;
+      }
+      this.flujo = flujo;
       const elementoVideo = this.video.nativeElement;
       elementoVideo.srcObject = this.flujo;
       await elementoVideo.play();
+      if (sesion !== this.sesionCamara) return;
 
       this.activo = true;
 
       // Con el permiso concedido ya se conocen los nombres de las cámaras.
       const idActual = this.flujo.getVideoTracks()[0]?.getSettings().deviceId;
       await this.cargarCamaras();
+      if (sesion !== this.sesionCamara) return;
       if (!this.camaraSeleccionada && idActual) {
         this.camaraSeleccionada = idActual;
       }
@@ -208,6 +253,7 @@ export class Camara implements OnInit, OnDestroy {
         this.enviarFotograma();
       }, 700);
     } catch (error) {
+      if (sesion !== this.sesionCamara) return;
       this.detenerCamara();
 
       const nombre = error instanceof DOMException ? error.name : '';
@@ -225,12 +271,22 @@ export class Camara implements OnInit, OnDestroy {
 
       this.mostrarMensaje(detalle, 'error');
     } finally {
-      this.iniciando = false;
+      if (sesion === this.sesionCamara) this.iniciando = false;
     }
   }
 
   detenerCamara(): void {
+    this.sesionCamara++;
     this.activo = false;
+    this.iniciando = false;
+    this.solicitudFotograma?.unsubscribe();
+    this.solicitudFotograma = undefined;
+    for (const clase of CLASES_ALERTA) {
+      this.consecutivos[clase] = 0;
+      this.alertasActivas[clase] = null;
+      delete this.guardadoActivo[clase];
+    }
+    this.detenerTono();
 
     if (this.intervalo !== undefined) {
       window.clearInterval(this.intervalo);
@@ -253,6 +309,7 @@ export class Camara implements OnInit, OnDestroy {
 
   private enviarFotograma(): void {
     if (!this.activo || this.procesando) return;
+    const sesion = this.sesionCamara;
 
     const video = this.video.nativeElement;
     const canvas = this.canvas.nativeElement;
@@ -269,7 +326,8 @@ export class Camara implements OnInit, OnDestroy {
     this.procesando = true;
 
     canvas.toBlob((blob) => {
-      if (!blob || !this.activo) {
+      if (sesion !== this.sesionCamara || !this.activo) return;
+      if (!blob) {
         this.procesando = false;
         return;
       }
@@ -277,20 +335,21 @@ export class Camara implements OnInit, OnDestroy {
       const datos = new FormData();
       datos.append('imagen', blob, 'fotograma.jpg');
 
-      this.deteccion.detectarCamara(datos).subscribe({
+      this.solicitudFotograma = this.deteccion.detectarCamara(datos).subscribe({
         next: (respuesta) => {
+          if (sesion !== this.sesionCamara || !this.activo) return;
           this.procesando = false;
-          // Ignora respuestas que llegan después de detener o cambiar de cámara.
-          if (!this.activo) return;
-
           this.imagenResultado = 'data:image/jpeg;base64,' + respuesta.imagen;
           this.resumen = this.resumir(
             this.normalizar(respuesta.objetos),
             respuesta.total
           );
+          this.actualizarAlertas();
         },
         error: () => {
+          if (sesion !== this.sesionCamara || !this.activo) return;
           this.procesando = false;
+
 
           // Evita llenar la pantalla de avisos si Flask está caído.
           const ahora = Date.now();
@@ -304,6 +363,124 @@ export class Camara implements OnInit, OnDestroy {
         }
       });
     }, 'image/jpeg', 0.9);
+  }
+
+  private actualizarAlertas(): void {
+    for (const clase of CLASES_ALERTA) {
+      // Flask filtra por confianza y el resumen ordena las detecciones.
+      const deteccion = this.resumen.objetos.find((objeto) => objeto.nombre === clase);
+      if (!deteccion) {
+        this.consecutivos[clase] = 0;
+        this.alertasActivas[clase] = null;
+        delete this.guardadoActivo[clase];
+        continue;
+      }
+      const guardado = this.guardadoActivo[clase];
+      if (guardado) {
+        if (deteccion.confianza > guardado.maxima) {
+          guardado.maxima = deteccion.confianza;
+          this.registrarAlerta(guardado);
+        }
+        continue;
+      }
+      if (++this.consecutivos[clase] < 3) continue;
+
+      const alerta: InicioAlerta = {
+        id: crypto.randomUUID(),
+        clase,
+        fecha: new Date().toISOString(),
+        confianza: deteccion.confianza,
+        fotogramaAnotado: this.imagenResultado
+      };
+      const nuevo: GuardadoAlerta = {
+        inicio: alerta, maxima: alerta.confianza, registrada: null, enviando: false
+      };
+      this.alertasActivas[clase] = alerta;
+      this.guardadoActivo[clase] = nuevo;
+      this.registrarAlerta(nuevo);
+      this.alertaIniciada.emit(alerta);
+    }
+    this.sincronizarSonido();
+  }
+
+  private registrarAlerta(guardado: GuardadoAlerta): void {
+    if (guardado.enviando || guardado.maxima <= (guardado.registrada ?? -1)) return;
+    const { id, clase, fecha, fotogramaAnotado } = guardado.inicio;
+    const maximaEnviada = guardado.maxima;
+    guardado.enviando = true;
+    this.deteccion.registrarAlerta({
+      id, clase, fecha, confianza_maxima: maximaEnviada,
+      ...(guardado.registrada === null ? { imagen: fotogramaAnotado } : {})
+    }).pipe(timeout(5000), retry(1)).subscribe({
+      next: (registro) => {
+        guardado.enviando = false;
+        guardado.registrada = registro.confianza_maxima;
+        this.alertasSinRegistrar.delete(id);
+        this.registrarAlerta(guardado);
+      },
+      error: () => {
+        guardado.enviando = false;
+        this.alertasSinRegistrar.add(id);
+        if (guardado.maxima > maximaEnviada) this.registrarAlerta(guardado);
+      }
+    });
+  }
+
+  alternarSonido(): void {
+    this.sonidoSilenciado = !this.sonidoSilenciado;
+    if (!this.sonidoSilenciado) this.habilitarAudio();
+    this.sincronizarSonido();
+  }
+
+  private habilitarAudio(): void {
+    try {
+      this.audio ??= new AudioContext();
+      if (this.audio.state !== 'running') {
+        void this.audio.resume().then(() => this.sincronizarSonido()).catch(() => undefined);
+      }
+    } catch {
+      // La alerta visual sigue disponible si no se puede habilitar el audio.
+    }
+  }
+
+  private sincronizarSonido(): void {
+    if (this.sonidoSilenciado || (!this.alertasActivas.smoke && !this.alertasActivas.flame)) {
+      this.detenerTono();
+      return;
+    }
+
+    const audio = this.audio;
+    if (this.sirena || audio?.state !== 'running') return;
+    const tono = audio.createOscillator();
+    const modulador = audio.createOscillator();
+    const amplitudBarrido = audio.createGain();
+    const volumen = audio.createGain();
+    tono.type = 'triangle';
+    tono.frequency.value = 900;
+    modulador.type = 'square';
+    modulador.frequency.value = 1.25;
+    amplitudBarrido.gain.value = 220;
+    volumen.gain.value = 0.35;
+    modulador.connect(amplitudBarrido);
+    amplitudBarrido.connect(tono.frequency);
+    tono.connect(volumen);
+    volumen.connect(audio.destination);
+    tono.onended = () => {
+      tono.disconnect();
+      volumen.disconnect();
+      modulador.disconnect();
+      amplitudBarrido.disconnect();
+    };
+    const inicio = audio.currentTime;
+    modulador.start(inicio);
+    tono.start(inicio);
+    this.sirena = { tono, modulador };
+  }
+
+  private detenerTono(): void {
+    this.sirena?.modulador.stop();
+    this.sirena?.tono.stop();
+    this.sirena = undefined;
   }
 
   /* ---------- Guardado ---------- */
