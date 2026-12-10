@@ -68,6 +68,10 @@ export class DeteccionService {
     return this.http.get<RegistroAlerta[]>(`${this.apiUrl}/api/alertas`);
   }
 
+  eliminarAlerta(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/api/alertas/${id}`);
+  }
+
   urlImagen(ruta: string): string {
     return `${this.apiUrl}${ruta}`;
   }

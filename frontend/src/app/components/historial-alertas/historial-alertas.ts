@@ -17,7 +17,10 @@ export class HistorialAlertas implements OnInit, OnDestroy {
   filtro: 'todas' | RegistroAlerta['clase'] = 'todas';
   cargando = true;
   error = false;
+  eliminando: string | null = null;
+  mensajeEliminacion = '';
   private consulta?: Subscription;
+  private eliminacion?: Subscription;
 
   constructor(private deteccion: DeteccionService) {}
 
@@ -33,9 +36,11 @@ export class HistorialAlertas implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.consulta?.unsubscribe();
+    this.eliminacion?.unsubscribe();
   }
 
   cargar(): void {
+    if (this.eliminando) return;
     this.consulta?.unsubscribe();
     this.cargando = true;
     this.error = false;
@@ -53,5 +58,24 @@ export class HistorialAlertas implements OnInit, OnDestroy {
 
   urlEvidencia(registro: RegistroAlerta): string {
     return this.deteccion.urlImagen(registro.url_evidencia);
+  }
+
+  eliminar(registro: RegistroAlerta): void {
+    if (this.cargando || this.eliminando) return;
+    if (!window.confirm('¿Eliminar esta alerta y su evidencia? Esta acción no se puede deshacer.')) return;
+
+    this.eliminando = registro.id;
+    this.mensajeEliminacion = '';
+    this.eliminacion = this.deteccion.eliminarAlerta(registro.id).pipe(timeout(5000)).subscribe({
+      next: () => {
+        this.registros = this.registros.filter((actual) => actual.id !== registro.id);
+        this.eliminando = null;
+        this.mensajeEliminacion = 'Alerta eliminada correctamente.';
+      },
+      error: () => {
+        this.eliminando = null;
+        this.mensajeEliminacion = 'No se pudo confirmar la eliminación. Actualiza el historial e inténtalo de nuevo.';
+      }
+    });
   }
 }

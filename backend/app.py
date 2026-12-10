@@ -237,6 +237,14 @@ def historial_alertas():
         return jsonify([datos_alerta(fila) for fila in filas])
 
 
+@app.delete("/api/alertas/<uuid:evento_id>")
+def eliminar_alerta(evento_id: UUID):
+    with closing(conectar_alertas()) as conexion, conexion:
+        preparar_alertas(conexion)
+        conexion.execute("DELETE FROM alertas WHERE id = ?", (str(evento_id),))
+    return "", 204
+
+
 @app.put("/api/alertas/<uuid:evento_id>")
 def registrar_alerta(evento_id: UUID):
     datos = request.get_json(silent=True)

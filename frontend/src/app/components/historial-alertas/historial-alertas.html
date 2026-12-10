@@ -4,7 +4,7 @@
     <p-button
       [label]="error ? 'Reintentar' : 'Actualizar'"
       icon="pi pi-refresh"
-      [disabled]="cargando"
+      [disabled]="cargando || eliminando !== null"
       (onClick)="cargar()"
     />
   </header>
@@ -17,6 +17,9 @@
     </select>
   </div>
   @let visibles = registrosFiltrados;
+  @if (mensajeEliminacion) {
+    <p role="status">{{ mensajeEliminacion }}</p>
+  }
   @if (cargando) {
     <p role="status">Cargando historial…</p>
   } @else if (error) {
@@ -41,6 +44,16 @@
           <a [href]="urlEvidencia(registro)" target="_blank" rel="noopener noreferrer">
             <i class="pi pi-image" aria-hidden="true"></i> Ver evidencia
           </a>
+          <p-button
+            label="Eliminar"
+            icon="pi pi-trash"
+            severity="danger"
+            [outlined]="true"
+            [loading]="eliminando === registro.id"
+            [disabled]="cargando || eliminando !== null"
+            [ariaLabel]="'Eliminar alerta de ' + (registro.clase === 'smoke' ? 'humo' : 'fuego') + ' del ' + (registro.fecha | date:'dd/MM/yyyy HH:mm:ss')"
+            (onClick)="eliminar(registro)"
+          />
         </li>
       }
     </ul>
