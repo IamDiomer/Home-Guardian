@@ -22,10 +22,14 @@ export class DeteccionService {
 
   private readonly tunel2 = 'https://kvlxg34h-5000.brs.devtunnels.ms';
 
+  
+
   private apiUrl =
     ['localhost', '127.0.0.1'].includes(window.location.hostname)
       ? this.apiLocal
-      : this.tunel2;
+      : window.location.hostname === '7rhrqpxn-4200.brs.devtunnels.ms'
+        ? this.tunel1
+        : this.tunel2;
 
   constructor(private http: HttpClient) {}
 

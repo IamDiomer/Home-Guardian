@@ -114,7 +114,7 @@ describe('Alertas de cámara', () => {
     analizar('smoke', 'flame');
     analizar('smoke', 'flame', 'smoke');
     expect(fixture.nativeElement.textContent).toContain('Humo detectado');
-    expect(fixture.nativeElement.textContent).not.toContain('Llama detectada');
+    expect(fixture.nativeElement.textContent).not.toContain('Fuego detectado');
     expect(eventos[0]).toEqual({
       id: jasmine.any(String),
       clase: 'smoke',
@@ -124,7 +124,7 @@ describe('Alertas de cámara', () => {
     });
     expect(new Date(eventos[0].fecha).toISOString()).toBe(eventos[0].fecha);
     analizar('smoke', 'flame');
-    expect(fixture.nativeElement.textContent).toContain('Llama detectada');
+    expect(fixture.nativeElement.textContent).toContain('Fuego detectado');
     expect(sonido).toHaveBeenCalledTimes(1);
     analizar('flame');
     expect(detenerSonido).not.toHaveBeenCalled();
@@ -163,13 +163,13 @@ describe('Alertas de cámara', () => {
 
   it('mantiene el mismo tono y lo detiene al desaparecer la clase', () => {
     for (let i = 0; i < 6; i++) analizar('flame');
-    expect(fixture.nativeElement.textContent).toContain('Llama detectada');
+    expect(fixture.nativeElement.textContent).toContain('Fuego detectado');
     expect(sonido).toHaveBeenCalledTimes(1);
     expect(detenerSonido).not.toHaveBeenCalled();
     expect(eventos.length).toBe(1);
     analizar('smoke');
     expect(detenerSonido).toHaveBeenCalledTimes(1);
-    expect(fixture.nativeElement.textContent).not.toContain('Llama detectada');
+    expect(fixture.nativeElement.textContent).not.toContain('Fuego detectado');
   });
 
   it('cancela el fotograma pendiente al detener y requiere tres nuevos tras reiniciar', async () => {
@@ -197,7 +197,7 @@ describe('Alertas de cámara', () => {
     camara.alternarSonido();
     for (let i = 0; i < 3; i++) analizar('flame');
     expect(eventos.length).toBe(1);
-    expect(fixture.nativeElement.textContent).toContain('Llama detectada');
+    expect(fixture.nativeElement.textContent).toContain('Fuego detectado');
     expect(sonido).not.toHaveBeenCalled();
     camara.alternarSonido();
     expect(sonido).toHaveBeenCalledTimes(1);

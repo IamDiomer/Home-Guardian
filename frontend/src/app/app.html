@@ -16,23 +16,23 @@
       [attr.inert]="vistaCamara().visible ? null : ''"
     />
     @let humo = camara.alertasActivas.smoke;
-    @let llama = camara.alertasActivas.flame;
+    @let fuego = camara.alertasActivas.flame;
     @let mostrarHumo = humo && humo.id !== alertasCerradas.smoke;
-    @let mostrarLlama = llama && llama.id !== alertasCerradas.flame;
-    @if (mostrarHumo || mostrarLlama) {
+    @let mostrarFuego = fuego && fuego.id !== alertasCerradas.flame;
+    @if (mostrarHumo || mostrarFuego) {
       <aside class="aviso-alerta" aria-label="Alerta de cámara">
         <div role="alert">
           @if (mostrarHumo) { <strong>Humo detectado</strong> }
-          @if (mostrarLlama) { <strong>Llama detectada</strong> }
+          @if (mostrarFuego) { <strong>Fuego detectado</strong> }
         </div>
-        <button type="button" (click)="cerrarAviso(humo); cerrarAviso(llama)">Cerrar aviso</button>
+        <button type="button" (click)="cerrarAviso(humo); cerrarAviso(fuego)">Cerrar aviso</button>
       </aside>
     }
     @if (!vistaCamara().visible && camara.activo) {
       <section class="monitoreo-en-segundo-plano" aria-label="Monitoreo de cámara">
         <div role="status">
           @if (camara.alertasActivas.smoke) { <strong>Humo detectado</strong> }
-          @if (camara.alertasActivas.flame) { <strong>Llama detectada</strong> }
+          @if (camara.alertasActivas.flame) { <strong>Fuego detectado</strong> }
           @if (!camara.alertasActivas.smoke && !camara.alertasActivas.flame) {
             <span>Cámara monitoreando</span>
           }
